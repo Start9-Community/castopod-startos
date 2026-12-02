@@ -13,11 +13,11 @@ export const manifest = setupManifest({
   volumes: ['main', 'database'],
   images: {
     castopod: {
-      source: { dockerTag: 'castopod/castopod:1.15.6' },
+      source: { dockerTag: 'castopod/castopod:1.15.7' },
       arch: ['x86_64', 'aarch64'],
     },
     mariadb: {
-      source: { dockerTag: 'mariadb:11.8.9' },
+      source: { dockerTag: 'mariadb:11.8.10' },
       arch: ['x86_64', 'aarch64'],
     },
   },
