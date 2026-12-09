@@ -26,6 +26,7 @@
 - [Health Checks](#health-checks)
 - [Backups and Restore](#backups-and-restore)
 - [Limitations and Differences](#limitations-and-differences)
+- [Package Signing](#package-signing)
 - [Quick Reference for AI Consumers](#quick-reference-for-ai-consumers)
 
 ---
@@ -192,6 +193,10 @@ Nothing is excluded except Castopod's in-container `writable/` (cache, sessions,
 11. External media storage is storage only, not an import source. Castopod has no folder-scan or library feature; every media file needs a database record created by an upload through Castopod's UI or API. Files placed in the folder by hand are never picked up.
 12. Podcast Index submission works only on a public primary URL. Podcast Index's API is behind Cloudflare, which may answer some servers with a challenge page instead of the API; the actions and health check report this as a firewall block, not a key problem.
 13. Value-for-value payments go to one Lightning address per podcast at 100%. Splits between several recipients and per-episode recipients are not offered by the action; they can still be written by hand in Castopod's Custom RSS tags. Castopod's own "payment pointer" is Web Monetization, a separate system.
+
+## Package Signing
+
+Builds of this package that I publish on the Cryptosquid Registry are signed with my StartOS package signing key (Ed25519). The key, with a signature of it by my Cryptosquid GPG key and instructions to verify it, is at [The-Cryptosquid/The-Cryptosquid](https://github.com/The-Cryptosquid/The-Cryptosquid#startos-package-signing-key). Builds from Start9's Community registries are signed by Start9, not by this key.
 
 ---
 
