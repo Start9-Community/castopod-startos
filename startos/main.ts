@@ -217,7 +217,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     effects,
     { imageId: 'mariadb' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'database',
+      volume: sdk.volumes.database,
       subpath: null,
       mountpoint: '/var/lib/mysql',
       readonly: false,

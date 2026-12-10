@@ -55,7 +55,7 @@ export const deleteInternalMedia = sdk.Action.withoutInput(
       effects,
       { imageId: 'castopod' },
       sdk.Mounts.of().mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: internalSubpath,
         mountpoint: '/old-media',
         readonly: false,
