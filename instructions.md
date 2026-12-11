@@ -36,6 +36,7 @@ Both live at the same address (the admin area is its `/cp-admin` page), so makin
 - **Set Primary URL** — changes the address Castopod publishes under. Changing it after you have published breaks existing feed subscriptions and fediverse follows.
 - **Configure SMTP** — lets Castopod send email.
 - **Media Storage** — chooses where Castopod keeps its media. See below.
+- **Reattach Shared Volume** — uses the media folder on a restored shared volume without copying it.
 - **Delete Internal Media Copy** — after moving media to another service or a shared volume, deletes the copy left in Castopod's own storage.
 - **Configure Podcast Index** — saves your Podcast Index API key. See below.
 - **Submit to Podcast Index** — lists a published podcast in Podcast Index and gives you links for other directories. See below.
@@ -71,12 +72,12 @@ A shared volume is a folder on the server, an attached drive or a network share 
 2. On Castopod's **Shared Volumes** page, give Castopod **Read/write** access to it.
 3. Back up Castopod.
 4. Run **Media Storage**, choose **Shared volume**, pick the volume and enter a new or empty folder, e.g. `Castopod`. Its parent folder must already exist.
-5. Castopod restarts and copies all existing media into that folder, as above. Then run **Delete Internal Media Copy** once you have checked everything plays.
+5. Castopod restarts and copies all existing media into that folder. Check that everything plays, back up the shared volume, then run **Delete Internal Media Copy** if you want to free the internal space.
 
 Things to know:
 
 - **Keep the drive or share connected.** Castopod serves your episodes from it. If it goes offline, Castopod stops with a message saying so, and starts again on its own once the volume is back. The same happens if you remove Castopod's access to it or change it to **Read**.
-- **Backups.** The volume is backed up as its own item in StartOS backups, not with Castopod. Select it when you back up. A restored volume is a new copy: give Castopod access to it again and choose it in **Media Storage**.
+- **Backups.** Select both Castopod and the shared volume when you back up. After restoring both from the same backup, grant Castopod **Read/write** access to the restored volume. Run **Reattach Shared Volume** and select it. Castopod uses the media at the saved folder path without copying it. Do not switch to internal storage first.
 - **Don't edit Castopod's folder by hand**, as above.
 
 ### Listing your podcast in Podcast Index and other directories
