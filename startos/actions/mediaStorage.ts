@@ -156,7 +156,8 @@ function toStorage(
     return {
       location: 'shared',
       volumeId,
-      volumeName: grants.find((grant) => grant.id === volumeId)?.name ?? volumeId,
+      volumeName:
+        grants.find((grant) => grant.id === volumeId)?.name ?? volumeId,
       subfolder,
     }
   }
@@ -185,7 +186,8 @@ async function checkCopyDestination(
   const existing = await listStorageFolder(effects, target, target.subfolder)
   if (!existing?.length) return
   if (
-    existing.includes(incompleteMarker) && matchesMove(queued, active, target)
+    existing.includes(incompleteMarker) &&
+    matchesMove(queued, active, target)
   ) {
     return
   }
@@ -278,7 +280,9 @@ export const mediaStorage = sdk.Action.withInput(
     }) =>
       storeJson.update(effects, (current) => {
         if (!current || !sameStorage(current.mediaStorage, active)) {
-          throw new Error(i18n('The media location changed. Open the action again.'))
+          throw new Error(
+            i18n('The media location changed. Open the action again.'),
+          )
         }
         return { ...current, ...changes }
       })
@@ -328,7 +332,9 @@ export const mediaStorage = sdk.Action.withInput(
       await checkCopyDestination(effects, active, target, store.mediaMove)
     }
 
-    await saveSelection({ mediaMove: { from: active, to: target, error: null } })
+    await saveSelection({
+      mediaMove: { from: active, to: target, error: null },
+    })
     return result(
       i18n('Media Storage'),
       i18n(

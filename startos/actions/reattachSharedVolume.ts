@@ -45,13 +45,19 @@ export const reattachSharedVolume = sdk.Action.withInput(
     const active = store?.mediaStorage
     if (active?.location !== 'shared') {
       throw new Error(
-        i18n('Castopod is not configured to use a shared volume for its media.'),
+        i18n(
+          'Castopod is not configured to use a shared volume for its media.',
+        ),
       )
     }
     if (store?.mediaMove?.error === null) throw new Error(movePending())
 
     // The restored volume has a new ID and retains the saved folder path.
-    const target = { ...active, volumeId: input.volume, volumeName: input.volume }
+    const target = {
+      ...active,
+      volumeId: input.volume,
+      volumeName: input.volume,
+    }
     const grant = requireWritableGrant(
       target,
       await sdk.getSharedVolumes(effects).once(),
@@ -61,7 +67,9 @@ export const reattachSharedVolume = sdk.Action.withInput(
 
     await storeJson.update(effects, (current) => {
       if (!current || !sameStorage(current.mediaStorage, active)) {
-        throw new Error(i18n('The media location changed. Open the action again.'))
+        throw new Error(
+          i18n('The media location changed. Open the action again.'),
+        )
       }
       if (current.mediaMove?.error === null) throw new Error(movePending())
       return { ...current, mediaStorage: restored, mediaMove: null }

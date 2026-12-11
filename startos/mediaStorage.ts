@@ -69,10 +69,14 @@ type NextcloudManifest = ProviderManifest<'nextcloud', 'nextcloud'>
 const providerIdmap = { idmap: [{ fromId: 1000, toId: 33 }] }
 
 export const nextcloudFilesPattern = /^data\/[^/]+\/files\/[^/].*$/
-export const relativeFolderPattern = /^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$))[^\x00\r\n]*[^/\x00\r\n]$/
+export const relativeFolderPattern =
+  /^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$))[^\x00\r\n]*[^/\x00\r\n]$/
 
 export const canonicalFolder = (subfolder: string) =>
-  subfolder.split('/').filter((part) => part && part !== '.').join('/')
+  subfolder
+    .split('/')
+    .filter((part) => part && part !== '.')
+    .join('/')
 
 export const parentOf = (subfolder: string) => {
   const i = subfolder.lastIndexOf('/')
@@ -210,7 +214,10 @@ function writableMedia(
       user: grant.kind === 'network' ? 'www-data' : 'root',
     }
   }
-  return { storage, user: storage.location === 'internal' ? 'root' : 'www-data' }
+  return {
+    storage,
+    user: storage.location === 'internal' ? 'root' : 'www-data',
+  }
 }
 
 /** Returns null if the folder cannot be listed without creating it. */
@@ -278,7 +285,8 @@ export async function prepareMediaStorage(
       ? await sdk.getSharedVolumes(effects).const()
       : []
   const { storage, user } = writableMedia(selected, grants)
-  if (storage.location !== 'internal') await requireMediaFolder(effects, storage)
+  if (storage.location !== 'internal')
+    await requireMediaFolder(effects, storage)
   return { mounts: mediaMounts(storage), user }
 }
 
