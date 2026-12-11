@@ -318,11 +318,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Web Interface'),
         gracePeriod: 120000,
-        fn: () =>
+        fn: (signal) =>
           sdk.healthCheck.checkWebUrl(
             effects,
             `http://127.0.0.1:${uiPort}/health`,
             {
+              accept: ({ status }) => status === 200,
+              signal,
               successMessage: i18n('Castopod is ready'),
               errorMessage: i18n('Castopod is not ready'),
             },
@@ -334,7 +336,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       ready: {
         display: i18n('Podcast Index'),
         trigger: podcastIndexTrigger,
-        fn: podcastIndexHealth(effects, baseUrl),
+        fn: podcastIndexHealth(effects, baseUrl, store.feedRevision),
       },
       requires: ['castopod'],
     })
