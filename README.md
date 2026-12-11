@@ -172,7 +172,7 @@ Start-up can also stop before any check runs, with an error in the service log n
 
 Mixed strategy: the database is **dumped**, the media and settings are **copied**.
 
-- `database` volume — `mariadb-dump` of the `castopod` database (`withMariadbDump`). Its files are not copied. Restore starts MariaDB on an empty data directory and replays the dump. That recreates the `castopod` account only for `localhost`, so the `database-grants` one-shot re-grants it for `127.0.0.1` and `%` on the next start.
+- `database` volume — `mariadb-dump` of the `castopod` database (`withMariadbDump`). Its files are not copied. Restore starts MariaDB on an empty data directory and replays the dump. Backups made with SDK 5 restore the `castopod` account for both `localhost` and `%`. The `database-grants` one-shot ensures TCP access for older restored data directories too.
 - `main` volume — copied whole: internal media and `store.json`, so the owner credentials, primary URL, analytics salt, media-storage choice and settings come back as they were.
 - **Media in another service is not in Castopod's backup.** It is backed up by NextExplorer, FileBrowser Quantum or Nextcloud. Restore that service's backup too, with the folder in place, before starting Castopod; otherwise Castopod refuses to start until the folder is back or Media Storage falls back to the internal copy. The internal copy kept after a move is still in Castopod's backup until **Delete Internal Media Copy** removes it.
 

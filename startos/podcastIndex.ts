@@ -38,7 +38,10 @@ async function request(
   path: string,
   params: Record<string, string>,
   creds: PodcastIndexCredentials | null,
-  method: 'GET' | 'POST' = 'GET',
+  {
+    method = 'GET',
+    signal,
+  }: { method?: 'GET' | 'POST'; signal?: AbortSignal } = {},
 ): Promise<any> {
   const url = new URL(apiBase + path)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
@@ -58,13 +61,14 @@ async function request(
     body = new URLSearchParams(params).toString()
   }
 
+  const deadline = AbortSignal.timeout(requestTimeoutMs)
   let res: Response
   try {
     res = await fetch(url, {
       method,
       headers,
       body,
-      signal: AbortSignal.timeout(requestTimeoutMs),
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     })
   } catch (e) {
     throw new PodcastIndexError(
@@ -153,9 +157,12 @@ export async function getFeedByUrl(
 export async function getFeedById(
   creds: PodcastIndexCredentials,
   feedId: number,
+  signal?: AbortSignal,
 ): Promise<PodcastIndexFeed | null> {
   return asFeed(
-    await request('/podcasts/byfeedid', { id: String(feedId) }, creds),
+    await request('/podcasts/byfeedid', { id: String(feedId) }, creds, {
+      signal,
+    }),
   )
 }
 
@@ -174,7 +181,9 @@ export async function addFeed(
   creds: PodcastIndexCredentials,
   feedUrl: string,
 ): Promise<{ feedId: number; existed: boolean }> {
-  const body = await request('/add/byfeedurl', { url: feedUrl }, creds, 'POST')
+  const body = await request('/add/byfeedurl', { url: feedUrl }, creds, {
+    method: 'POST',
+  })
   const feedId = Number(body?.feedId)
   if (String(body?.status) !== 'true' || !feedId) {
     throw new PodcastIndexError(
@@ -190,12 +199,14 @@ export async function addFeed(
 /** Asks Podcast Index to re-read a feed soon. Needs no key; best effort. */
 export async function notifyFeedChanged(
   feed: { id: number } | { url: string },
+  signal?: AbortSignal,
 ): Promise<void> {
   try {
     await request(
       '/hub/pubnotify',
       'id' in feed ? { id: String(feed.id) } : { url: feed.url },
       null,
+      { signal },
     )
   } catch {}
 }
@@ -386,31 +397,49 @@ const rank = { success: 0, loading: 1, failure: 2 } as const
  * every 30 s so a new submission shows up at once, but only calls Podcast
  * Index when the submissions change or the last answer is old enough.
  */
-export function podcastIndexHealth(effects: T.Effects, baseUrl: string) {
+export function podcastIndexHealth(
+  effects: T.Effects,
+  baseUrl: string,
+  feedRevision: number,
+) {
   let cache: { key: string; at: number; health: HealthCheckResult } | null =
     null
 
-  return async (): Promise<HealthCheckResult> => {
-    const pi = await storeJson.read((s) => s.podcastIndex).once()
+  return async (signal: AbortSignal): Promise<HealthCheckResult> => {
+    const store = await storeJson.read().once()
+    signal.throwIfAborted()
+    const pi = store?.podcastIndex
 
     // Feeds changed by an action that restarted Castopod: now that it serves
     // again, ask Podcast Index to re-read them. Needs no key.
     const pending = Object.entries(pi?.notify ?? {})
       .filter(([, v]) => v)
       .map(([handle]) => handle)
-    if (pending.length) {
+    if (pending.length && store?.feedRevision === feedRevision) {
       if (!unreachableReason(baseUrl)) {
         await Promise.all(
           pending.map((h) =>
-            notifyFeedChanged({ url: feedUrlFor(baseUrl, h) }),
+            notifyFeedChanged({ url: feedUrlFor(baseUrl, h) }, signal),
           ),
         )
       }
-      await storeJson.merge(effects, {
-        podcastIndex: {
-          notify: Object.fromEntries(pending.map((h) => [h, false])),
-        },
+      signal.throwIfAborted()
+      await storeJson.update(effects, (current) => {
+        if (signal.aborted || !current) return null
+        // A check acknowledges only the feed revision its daemon serves.
+        if (current.feedRevision !== feedRevision) return null
+        return {
+          ...current,
+          podcastIndex: {
+            ...current.podcastIndex,
+            notify: {
+              ...current.podcastIndex.notify,
+              ...Object.fromEntries(pending.map((h) => [h, false])),
+            },
+          },
+        }
       })
+      signal.throwIfAborted()
       cache = null
     }
 
@@ -442,7 +471,7 @@ export function podcastIndexHealth(effects: T.Effects, baseUrl: string) {
         submitted.map(async (s) => ({
           title: s.title,
           ...describeFeed(
-            await getFeedById(creds, s.feedId),
+            await getFeedById(creds, s.feedId, signal),
             feedUrlFor(baseUrl, s.handle),
           ),
         })),
@@ -458,6 +487,7 @@ export function podcastIndexHealth(effects: T.Effects, baseUrl: string) {
             : each.map((e) => `${e.title}: ${e.message}`).join(' · '),
       }
     } catch (e) {
+      signal.throwIfAborted()
       const message = String((e as Error)?.message ?? e)
       if (e instanceof PodcastIndexError && e.kind === 'unauthorized') {
         health = { result: 'failure', message }
@@ -470,6 +500,7 @@ export function podcastIndexHealth(effects: T.Effects, baseUrl: string) {
         health = { result: 'loading', message }
       }
     }
+    signal.throwIfAborted()
     cache = { key, at: Date.now(), health }
     return health
   }

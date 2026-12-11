@@ -116,7 +116,7 @@ export function mediaMounts(storage: MediaStorage) {
   const mounts = sdk.Mounts.of()
   return storage.location === 'internal'
     ? mounts.mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: internalSubpath,
         mountpoint: mediaPath,
         readonly: false,
@@ -204,7 +204,7 @@ export async function copyMedia(effects: T.Effects, move: MediaMove) {
   let mounts =
     from.location === 'internal'
       ? sdk.Mounts.of().mountVolume({
-          volumeId: 'main',
+          volume: sdk.volumes.main,
           subpath: internalSubpath,
           mountpoint: '/src',
           // read-write so a media folder that was never created is
@@ -222,7 +222,7 @@ export async function copyMedia(effects: T.Effects, move: MediaMove) {
   mounts =
     to.location === 'internal'
       ? mounts.mountVolume({
-          volumeId: 'main',
+          volume: sdk.volumes.main,
           subpath: null,
           mountpoint: '/dst-parent',
           readonly: false,

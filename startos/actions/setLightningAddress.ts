@@ -110,9 +110,16 @@ export const setLightningAddress = sdk.Action.withInput(
     // restart (which starts from a fresh filesystem) publishes the change.
     // Bumping feedRevision restarts main; the health check pings Podcast
     // Index once Castopod is back.
-    await storeJson.merge(effects, {
-      feedRevision: store.feedRevision + 1,
-      podcastIndex: { notify: { [podcast.handle]: true } },
+    await storeJson.update(effects, (current) => {
+      if (!current) return null
+      return {
+        ...current,
+        feedRevision: current.feedRevision + 1,
+        podcastIndex: {
+          ...current.podcastIndex,
+          notify: { ...current.podcastIndex.notify, [podcast.handle]: true },
+        },
+      }
     })
 
     if (!recipient) {
