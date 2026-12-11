@@ -20,10 +20,9 @@ bare clone with no workspace, the full guide is at <https://docs.start9.com/pack
 - Changing the shell scripts: extract them and run them against the real images locally
   (MariaDB container + `--network container:<db>` for the Castopod side, to mimic StartOS's
   shared localhost) before trusting a build.
-- External media storage is an idmapped read-write mount: root cannot create files in it, so
-  anything written there runs as `www-data`. Never mount an external media folder read-write
-  before a read-only mount has proved it exists — a read-write mount of a missing folder
-  recreates it empty and root-owned (`listProviderFolder` in `startos/mediaStorage.ts`).
+- Provider media mounts can be idmapped; writes run as `www-data`. Probe the active external
+  folder with `listStorageFolder` before mounting it read-write. A missing provider folder
+  can be recreated empty by a read-write mount.
 - Mount at real paths only. The image's `/app` is a symlink to `/var/www/html`; StartOS creates
   mountpoints without following symlinks, so a mount under `/app/...` fails with `ENOTDIR` (Docker
   follows it, so local tests won't catch this).

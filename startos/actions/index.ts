@@ -4,6 +4,7 @@ import { configurePodcastIndex } from './configurePodcastIndex'
 import { configureSmtp } from './configureSmtp'
 import { deleteInternalMedia } from './deleteInternalMedia'
 import { mediaStorage } from './mediaStorage'
+import { reattachSharedVolume } from './reattachSharedVolume'
 import { setAdminPassword } from './setAdminPassword'
 import { setLightningAddress } from './setLightningAddress'
 import { setOwnerEmail } from './setOwnerEmail'
@@ -17,6 +18,7 @@ export const actions = sdk.Actions.of()
   .addAction(configureSmtp)
   .addAction(toggle2fa)
   .addAction(mediaStorage)
+  .addAction(reattachSharedVolume)
   .addAction(deleteInternalMedia)
   .addAction(configurePodcastIndex)
   .addAction(submitPodcastIndex)

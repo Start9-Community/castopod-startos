@@ -4,13 +4,9 @@ import { i18n } from './i18n'
 import {
   copyMedia,
   describeStorage,
-  listProviderFolder,
-  listSharedFolder,
-  mediaMounts,
+  matchesMove,
   mediaPath,
-  providerTitles,
-  sharedGrant,
-  writesAsRoot,
+  prepareMediaStorage,
 } from './mediaStorage'
 import { podcastIndexHealth, podcastIndexTrigger } from './podcastIndex'
 import { primaryUrl } from './primaryUrl'
@@ -45,10 +41,6 @@ until MYSQL_PWD="$DB_PASSWORD" mariadb --protocol=socket -u root -e "${grantSql}
 done
 `
 
-// Castopod runs as www-data and expects these folders (the index.html files
-// block directory listings). Internal storage starts root-owned, so this runs
-// as root there and hands it to www-data; external storage is idmapped, where
-// only www-data can create files, so it runs as www-data there.
 const mediaScript = `
 set -eu
 for d in . persons podcasts site; do
@@ -112,7 +104,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // Writing the outcome to the store restarts main, into normal operation or
   // into the failure report below.
   const move = store.mediaMove
-  if (move?.error) {
+  if (move && move.error !== null) {
     throw new Error(
       i18n(
         'Moving media from ${from} to ${to} failed: ${error}. Fix the problem and run Media Storage again to retry, or choose the current location to cancel.',
@@ -137,67 +129,37 @@ export const main = sdk.setupMain(async ({ effects }) => {
           console.info(
             `Moving media from ${describeStorage(move.from)} to ${describeStorage(move.to)}`,
           )
+          let error: string | null = null
           try {
-            let toKind: T.GrantedSharedVolume['kind'] | undefined
-            if (move.to.location === 'shared') {
-              const found = await sharedGrant(effects, move.to)
-              if ('problem' in found) throw new Error(found.problem)
-              toKind = found.grant.kind
-            }
-            await copyMedia(effects, move, toKind)
-            await storeJson.merge(effects, {
-              mediaStorage: move.to,
-              mediaMove: null,
-            })
+            await copyMedia(effects, move)
           } catch (e) {
-            await storeJson.merge(effects, {
-              mediaMove: { ...move, error: String((e as Error)?.message ?? e) },
-            })
+            error = e instanceof Error ? e.message : String(e)
           }
-          return null
+          return storeJson.update(
+            effects,
+            (current) => {
+              const pending = current?.mediaMove
+              if (
+                !current ||
+                !pending ||
+                pending.error !== null ||
+                !matchesMove(pending, move.from, move.to)
+              ) {
+                return null
+              }
+              return error === null
+                ? { ...current, mediaStorage: move.to, mediaMove: null }
+                : { ...current, mediaMove: { ...pending, error } }
+            },
+            { allowWriteAfterConst: true },
+          )
         },
       },
       requires: [],
     })
   }
 
-  // Never let a missing external folder be mounted read-write: StartOS would
-  // recreate it empty and root-owned, and Castopod would serve no media.
-  const storage = store.mediaStorage
-  let sharedKind: T.GrantedSharedVolume['kind'] | undefined
-  if (storage.location === 'shared') {
-    // Read reactively: a revoked, reconnected or renamed volume restarts
-    // main, so Castopod stops with a message while the volume is gone and
-    // starts again on its own once it is back.
-    const found = await sharedGrant(effects, storage, true)
-    if ('problem' in found) throw new Error(found.problem)
-    sharedKind = found.grant.kind
-    if (
-      (await listSharedFolder(effects, storage.volumeId, storage.subfolder)) ===
-      null
-    ) {
-      throw new Error(
-        i18n(
-          'Castopod stores its media in the shared volume ${volume}, but the folder "${subfolder}" cannot be reached. Restore the folder, or run Media Storage to switch back to internal storage.',
-          { volume: found.grant.name, subfolder: storage.subfolder },
-        ),
-      )
-    }
-  } else if (
-    storage.location !== 'internal' &&
-    (await listProviderFolder(effects, storage.location, storage.subfolder)) ===
-      null
-  ) {
-    throw new Error(
-      i18n(
-        'Castopod stores its media in ${library}, but the folder "${subfolder}" cannot be reached. Install ${library} or restore the folder, or run Media Storage to switch back to internal storage.',
-        {
-          library: providerTitles[storage.location],
-          subfolder: storage.subfolder,
-        },
-      ),
-    )
-  }
+  const media = await prepareMediaStorage(effects, store.mediaStorage)
 
   const baseUrl = await primaryUrl.bestUsable(effects).const()
   if (!baseUrl) {
@@ -256,7 +218,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
   const castopod = sdk.SubContainer.of(
     effects,
     { imageId: 'castopod' },
-    mediaMounts(storage),
+    media.mounts,
     'castopod-sub',
   )
   await castopod.writeFile(`${bootstrapDir}/redacted-up.sh`, bootstrapScript, {
@@ -305,7 +267,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       subcontainer: castopod,
       exec: {
         command: ['sh', '-c', mediaScript],
-        user: writesAsRoot(storage, sharedKind) ? 'root' : 'www-data',
+        user: media.user,
       },
       requires: [],
     })
