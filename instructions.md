@@ -7,7 +7,7 @@
 ## What you get on StartOS
 
 - Two interfaces: **Podcast Website**, the public site, RSS feeds and media your listeners and podcast apps use; and **Admin Area**, where you manage your podcasts.
-- A private database and your uploaded media. Both are included in StartOS backups unless you keep the media in another service (see below).
+- A private database and your uploaded media. Both are included in Castopod's backups unless you keep the media in another service or a shared volume (see below).
 - Actions for the owner password, the owner email, the address Castopod publishes under, email sending and two-factor sign-in. Castopod's own install wizard is skipped: the owner account is created for you.
 
 ## Getting set up
@@ -36,7 +36,7 @@ Both live at the same address (the admin area is its `/cp-admin` page), so makin
 - **Set Primary URL** — changes the address Castopod publishes under. Changing it after you have published breaks existing feed subscriptions and fediverse follows.
 - **Configure SMTP** — lets Castopod send email.
 - **Media Storage** — chooses where Castopod keeps its media. See below.
-- **Delete Internal Media Copy** — after moving media to another service, deletes the copy left in Castopod's own storage.
+- **Delete Internal Media Copy** — after moving media to another service or a shared volume, deletes the copy left in Castopod's own storage.
 - **Configure Podcast Index** — saves your Podcast Index API key. See below.
 - **Submit to Podcast Index** — lists a published podcast in Podcast Index and gives you links for other directories. See below.
 - **Set Lightning Address** — lets listeners send your podcast Lightning payments. See below.
@@ -63,6 +63,22 @@ Things to know:
 - **Nextcloud** doesn't show files Castopod writes until it rescans its files.
 - To move again, run **Media Storage** with a different location. Choosing the current location cancels a move that hasn't run or that failed.
 
+### Keeping media in a shared volume
+
+A shared volume is a folder on the server, an attached drive or a network share (NAS) that you manage in StartOS and can give to several services. Keeping Castopod's media there lets you put a large library on an external drive or a NAS without installing another service. As above, always add episodes through Castopod's **Admin Area**.
+
+1. Open **System → Shared Volumes** and add the volume.
+2. On Castopod's **Shared Volumes** page, give Castopod **Read/write** access to it.
+3. Back up Castopod.
+4. Run **Media Storage**, choose **Shared volume**, pick the volume and enter a new or empty folder, e.g. `Castopod`. Its parent folder must already exist.
+5. Castopod restarts and copies all existing media into that folder, as above. Then run **Delete Internal Media Copy** once you have checked everything plays.
+
+Things to know:
+
+- **Keep the drive or share connected.** Castopod serves your episodes from it. If it goes offline, Castopod stops with a message saying so, and starts again on its own once the volume is back. The same happens if you remove Castopod's access to it or change it to **Read**.
+- **Backups.** The volume is backed up as its own item in StartOS backups, not with Castopod. Select it when you back up. A restored volume is a new copy: give Castopod access to it again and choose it in **Media Storage**.
+- **Don't edit Castopod's folder by hand**, as above.
+
 ### Listing your podcast in Podcast Index and other directories
 
 [Podcast Index](https://podcastindex.org) is an open podcast directory. Many podcast apps search it, including Fountain, Podverse, Castamatic, Podcast Guru and AntennaPod. Once your podcast is in Podcast Index, those apps can find it without any further steps.
@@ -77,6 +93,7 @@ Before you start:
    New keys are **read-only**. A read-only key can check and track your podcast, but can't add it. You have two options:
    - Ask Podcast Index to give your key write access. Then this package adds the podcast for you.
    - Add the podcast yourself at [podcastindex.org/add](https://podcastindex.org/add), which needs no account. Paste the feed URL: your primary URL followed by `/@<your podcast handle>/feed.xml`. After a few minutes, run **Submit to Podcast Index**, which finds the listing and tracks it.
+
 2. Run **Configure Podcast Index** and enter the key and secret.
 3. Run **Submit to Podcast Index**, pick the podcast, and tick any other directories you want to be listed in.
 4. The result shows your feed URL and a link to your podcast's page on podcastindex.org. It also has one link for each directory you ticked.

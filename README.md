@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Castopod](https://code.castopod.org/adaures/castopod) is a podcast hosting platform with built-in ActivityPub federation. This package runs it with a private MariaDB, creates the owner account itself, replaces upstream's install wizard and environment-variable setup with StartOS actions, and can keep Castopod's media in a folder of NextExplorer, FileBrowser Quantum or Nextcloud.
+[Castopod](https://code.castopod.org/adaures/castopod) is a podcast hosting platform with built-in ActivityPub federation. This package runs it with a private MariaDB, creates the owner account itself, replaces upstream's install wizard and environment-variable setup with StartOS actions, and can keep Castopod's media in a folder of NextExplorer, FileBrowser Quantum, Nextcloud or a StartOS shared volume.
 
 ---
 
@@ -35,11 +35,11 @@
 
 Two upstream images run unmodified, each in its own subcontainer, both for x86_64 and aarch64.
 
-| Subcontainer   | Image               | Runs                                                                                                                                                                                                     |
-| -------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `castopod-sub` | `castopod/castopod` | The image's own entrypoint as PID 1: s6-overlay supervising FrankenPHP/Caddy on port 8080 and supercronic (Castopod's scheduled tasks every minute). Also hosts the `media-permissions` and `owner-account` one-shots. |
-| `mariadb-sub`  | `mariadb`           | `mariadbd --bind-address=127.0.0.1` via the official entrypoint, with `MARIADB_AUTO_UPGRADE=1`. Also hosts the `database-grants` one-shot.                                                                 |
-| `media-move-sub` | `castopod/castopod` | Only while a media move is queued: hosts the `media-move` one-shot, which runs the copy in a temporary `media-copy` subcontainer. Nothing else starts. |
+| Subcontainer     | Image               | Runs                                                                                                                                                                                                                   |
+| ---------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `castopod-sub`   | `castopod/castopod` | The image's own entrypoint as PID 1: s6-overlay supervising FrankenPHP/Caddy on port 8080 and supercronic (Castopod's scheduled tasks every minute). Also hosts the `media-permissions` and `owner-account` one-shots. |
+| `mariadb-sub`    | `mariadb`           | `mariadbd --bind-address=127.0.0.1` via the official entrypoint, with `MARIADB_AUTO_UPGRADE=1`. Also hosts the `database-grants` one-shot.                                                                             |
+| `media-move-sub` | `castopod/castopod` | Only while a media move is queued: hosts the `media-move` one-shot, which runs the copy in a temporary `media-copy` subcontainer. Nothing else starts.                                                                 |
 
 On every start, in order: MariaDB starts; `database-grants` ensures the `castopod` database account exists for TCP connections from `127.0.0.1`; `media-permissions` (as root) creates the media folders and hands them to `www-data`; `owner-account` (as `www-data`) runs `spark install:init-database` (migrations + idempotent seeds) and creates the owner account if none exists; then Castopod starts. The image's own bootstrap rewrites `/app/.env` from `CP_*` variables and runs any pending migrations again. The package replaces that s6 service's `up` file in the subcontainer so the bootstrap's printout of `.env` reaches the log with the database password and analytics salt shown as `<redacted>`.
 
@@ -51,26 +51,29 @@ While a media move is queued (see [Media storage](#media-storage)), a start runs
 
 Two volumes; Castopod's `writable/` directory (cache, sessions, logs) stays in the container and is reset on every restart.
 
-| Volume     | Mount point (subcontainer)              | Contents                                                                            |
-| ---------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
+| Volume     | Mount point (subcontainer)                                                                       | Contents                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `main`     | `/var/www/html/public/media` (`castopod-sub`), subpath `media/`, while media storage is internal | All uploaded media: episode audio, transcripts, images, video clips. Grows with every episode. After media moves to another service, this holds the copy kept from before the move. |
-| `main`     | — (StartOS side only)                   | `store.json`, the package's settings and secrets                                     |
-| `database` | `/var/lib/mysql` (`mariadb-sub`)        | MariaDB data directory: podcasts, episodes, users, analytics, fediverse activity     |
+| `main`     | — (StartOS side only)                                                                            | `store.json`, the package's settings and secrets                                                                                                                                    |
+| `database` | `/var/lib/mysql` (`mariadb-sub`)                                                                 | MariaDB data directory: podcasts, episodes, users, analytics, fediverse activity                                                                                                    |
 
 ### Media storage
 
-`/var/www/html/public/media` (the image's `/app/public/media`; `/app` is a symlink, and StartOS cannot mount through one) is the only place Castopod writes files that matter, and it can live in one of four places, chosen with **Media Storage**:
+`/var/www/html/public/media` (the image's `/app/public/media`; `/app` is a symlink, and StartOS cannot mount through one) is the only place Castopod writes files that matter, and it can live in one of five places, chosen with **Media Storage**:
 
-| Location            | Mounted from                                       | Ownership                                                              |
-| ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------- |
-| Internal (default)  | `main` volume, subpath `media`                     | `www-data` (33), set by the `media-permissions` one-shot as root       |
-| NextExplorer        | `nextexplorer`'s `data` volume, chosen folder      | idmapped: uid 1000 on disk is `www-data` (33) in the container          |
-| FileBrowser Quantum | `filebrowser`'s `data` volume, chosen folder       | idmapped: uid 1000 on disk is `www-data` (33) in the container          |
-| Nextcloud           | `nextcloud`'s `nextcloud` volume, `data/<account>/files/<folder>` | `www-data` (33) on both sides, no mapping                   |
+| Location            | Mounted from                                                      | Ownership                                                                                                                                        |
+| ------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Internal (default)  | `main` volume, subpath `media`                                    | `www-data` (33), set by the `media-permissions` one-shot as root                                                                                 |
+| NextExplorer        | `nextexplorer`'s `data` volume, chosen folder                     | idmapped: uid 1000 on disk is `www-data` (33) in the container                                                                                   |
+| FileBrowser Quantum | `filebrowser`'s `data` volume, chosen folder                      | idmapped: uid 1000 on disk is `www-data` (33) in the container                                                                                   |
+| Nextcloud           | `nextcloud`'s `nextcloud` volume, `data/<account>/files/<folder>` | `www-data` (33) on both sides, no mapping                                                                                                        |
+| Shared volume       | a granted StartOS shared volume, chosen folder                    | data drive or attached drive: `www-data` (33), set as root like internal; network share: the share's fixed owner and mode, written as `www-data` |
 
 External folders are mounted **read-write** at `/var/www/html/public/media`, so uploads land there and are visible in that service. The idmap is the one Nextcloud's own package uses for these two volumes. In an idmapped mount only mapped ids can create files, so everything the package writes there (the copy, the `media-permissions` folders) is written as `www-data`, never as root.
 
 A folder the service cannot see is never mounted read-write: a read-write mount of a missing folder would recreate it, empty and root-owned. At each start the active external folder is first mounted read-only in a throwaway subcontainer, and Castopod refuses to start if that fails. NextExplorer shows a top-level folder as its own location (drive).
+
+**Shared volume.** The manifest declares `sharedVolumes: true`; it requests no access, the user grants a volume on Castopod's Shared Volumes page. `mediaStorage` stores the grant's stable `volumeId`, its `volumeName` when chosen (for messages) and the `subfolder`. Main reads the grants with `.const()`, so a revoked, read-only, offline or renamed volume restarts it. While the grant is missing, read-only or offline, or the folder cannot be listed (a read-only `tryMountSharedVolume` of the volume root in a throwaway subcontainer), Castopod refuses to start with a message saying which; it starts on its own when the volume returns. Otherwise the folder is an essential `mountSharedVolume` at `/var/www/html/public/media`, read-write. Moves to and from a shared volume use the same queued copy, with essential mounts.
 
 ## File Models
 
@@ -101,13 +104,13 @@ The admin and auth gateways stay at upstream's defaults: `/cp-admin` and `/cp-au
 
 ## Dependencies
 
-Three optional dependencies, all for [media storage](#media-storage), none needed to run. MariaDB runs inside the package; Redis is not used.
+Three optional dependencies, all for [media storage](#media-storage), none needed to run. None is active while media lives in a shared volume. MariaDB runs inside the package; Redis is not used.
 
-| Dependency          | Package id     | Kind     | Volume       | Mounted                                                       |
-| ------------------- | -------------- | -------- | ------------ | ------------------------------------------------------------- |
-| NextExplorer        | `nextexplorer` | `exists` | `data`       | chosen folder at `/var/www/html/public/media`, read-write, idmapped     |
-| FileBrowser Quantum | `filebrowser`  | `exists` | `data`       | chosen folder at `/var/www/html/public/media`, read-write, idmapped     |
-| Nextcloud           | `nextcloud`    | `exists` | `nextcloud`  | `data/<account>/files/<folder>` at `/var/www/html/public/media`, read-write |
+| Dependency          | Package id     | Kind     | Volume      | Mounted                                                                     |
+| ------------------- | -------------- | -------- | ----------- | --------------------------------------------------------------------------- |
+| NextExplorer        | `nextexplorer` | `exists` | `data`      | chosen folder at `/var/www/html/public/media`, read-write, idmapped         |
+| FileBrowser Quantum | `filebrowser`  | `exists` | `data`      | chosen folder at `/var/www/html/public/media`, read-write, idmapped         |
+| Nextcloud           | `nextcloud`    | `exists` | `nextcloud` | `data/<account>/files/<folder>` at `/var/www/html/public/media`, read-write |
 
 A dependency is declared only while media lives in that service or a queued move reads from or writes to it. No health checks are required: only the volume is used, so the other service need not be running.
 
@@ -115,9 +118,9 @@ A dependency is declared only while media lives in that service or a queued move
 
 Two interfaces on one port and one host, so they always share the same addresses; they differ only in path. Castopod's HTTPS port (8443) and Caddy's admin port (2019) are not exposed: StartOS provides TLS.
 
-| Interface id | Name            | Type | Port | Path        | Serves                                                                          |
-| ------------ | --------------- | ---- | ---- | ----------- | ------------------------------------------------------------------------------- |
-| `ui`         | Podcast Website | `ui` | 8080 | `/`         | The public podcast website, RSS feeds, media files and ActivityPub endpoints    |
+| Interface id | Name            | Type | Port | Path        | Serves                                                                                           |
+| ------------ | --------------- | ---- | ---- | ----------- | ------------------------------------------------------------------------------------------------ |
+| `ui`         | Podcast Website | `ui` | 8080 | `/`         | The public podcast website, RSS feeds, media files and ActivityPub endpoints                     |
 | `admin`      | Admin Area      | `ui` | 8080 | `/cp-admin` | Castopod's admin area; signed out, it redirects to the sign-in page at `/cp-auth/login` and back |
 
 The split is for the user's benefit only: the paths are Castopod's own, and both interfaces reach the whole application. Exposing the website publicly exposes the admin area's sign-in page too, as it would upstream.
@@ -143,7 +146,7 @@ Ten user-facing actions. None are hidden. StartOS shows them in four groups: **O
 - **`set-owner-email`** — Changes the owner account's email with `spark shield:user changeemail` and stores it. Castopod's UI has no way to change an account email. Run it before relying on password-reset emails or enabling 2FA. Requires Castopod running. Idempotent. Fails if the address is already used by another Castopod account.
 - **`set-primary-url`** — Chooses the address in `CP_BASEURL`; Castopod restarts. **Expensive after publishing**: feed and enclosure URLs already handed to podcast directories and apps point at the old address, and fediverse followers follow actor ids on the old host. Choose it once, before publishing.
 - **`configure-smtp`** — Disabled, StartOS system SMTP, or custom. Castopod restarts. Needed for password resets, contributor invitations and email 2FA.
-- **`media-storage`** — Chooses where media lives: internal, or a folder in NextExplorer, FileBrowser Quantum or Nextcloud. Validates before saving: the folder's parent must exist (so the service must be installed), the folder must be new or empty, it cannot be inside or contain the current folder, and a Nextcloud folder must be under `data/<account>/files/`. Then queues a copy: a running Castopod restarts at once, and every start runs the copy before anything else. **Cost:** a full copy of all media (`cp`, file count and size logged before and after); Castopod and MariaDB are down until it finishes. The old copy is never deleted. Choosing the current location cancels a queued or failed move. **Recovery:** if the current external folder cannot be reached, choosing internal switches back without copying, to whatever internal copy was kept (missing anything uploaded since). An interrupted copy leaves a `.castopod-copy-incomplete` marker in the destination; the next start clears that folder and copies again.
+- **`media-storage`** — Chooses where media lives: internal, or a folder in NextExplorer, FileBrowser Quantum, Nextcloud or a shared volume (a select of the volumes granted to Castopod; read-only grants are listed but disabled). Validates before saving: a shared volume must be granted Read/write and online; the folder's parent must exist (so the service must be installed), the folder must be new or empty, it cannot be inside or contain the current folder, and a Nextcloud folder must be under `data/<account>/files/`. Then queues a copy: a running Castopod restarts at once, and every start runs the copy before anything else. **Cost:** a full copy of all media (`cp`, file count and size logged before and after); Castopod and MariaDB are down until it finishes. The old copy is never deleted. Choosing the current location cancels a queued or failed move. **Recovery:** if the current external folder cannot be reached, choosing internal switches back without copying, to whatever internal copy was kept (missing anything uploaded since). An interrupted copy leaves a `.castopod-copy-incomplete` marker in the destination; the next start clears that folder and copies again.
 - **`delete-internal-media`** — Deletes the internal copy kept after media moved to another service (`main:media`). Run it once the other service is backed up, to shrink Castopod's backups. Irreversible; disabled while media is internal or a move is queued. Nothing else in the package deletes media; old copies in another service are left for the user to remove there.
 - **`toggle-2fa`** — Turns Castopod's email two-factor authentication on or off; Castopod restarts. Refuses to enable while SMTP is disabled or the owner email is the placeholder. Once on, **every** sign-in for **every** account waits for an emailed code. If mail stops being delivered, nobody can sign in; running this action again turns it off. It is not an authenticator-app (TOTP) feature.
 - **`configure-podcast-index`** — Stores a Podcast Index API key and secret (free account at api.podcastindex.org). New keys are read-only; Podcast Index grants write access on request, and only adding a feed needs it. Before saving, it makes one signed request: a rejected key (401/403 from the API) is refused, while an outage or a Cloudflare challenge page is saved anyway and reported in the result. Run it before **Submit to Podcast Index**, or when the key changes. Both fields empty removes the key; recorded submissions are kept. Costs one request to Podcast Index; does not restart Castopod. Safe to repeat: each run replaces the stored key.
@@ -166,7 +169,7 @@ Three checks. The first two have a 120-second grace period.
 
 - **Podcast Index** — runs once Castopod is ready. `disabled` until a key is configured and a podcast submitted. Otherwise it looks up every submitted feed with `GET /podcasts/byfeedid`, at most every 15 minutes while all are indexed and every 5 minutes otherwise (a new submission or key is picked up within 30 seconds). Per feed: not listed yet, never crawled, or no successful fetch and parse yet → `loading`; marked dead, last HTTP status 4xx/5xx, or listed under a feed URL other than the one the current primary URL produces → `failure`; otherwise `success` with the episode count, whether Podcast Index sees a Lightning value block (`value.model.type`), and the last crawl time. Before that, it sends any re-read pings owed after **Set Lightning Address** restarted Castopod, even with no key configured. The worst result wins. A rejected key is a `failure`; an outage or Cloudflare challenge keeps the previous result (or shows `loading` if there is none). It only reports Podcast Index's view; Apple, Spotify and other directories cannot be checked.
 
-Start-up can also stop before any check runs, with an error in the service log naming the cause: a queued media move that failed (`Moving media from … failed: …`; fix it and rerun **Media Storage**), or an external media folder that cannot be reached (the service uninstalled, or the folder renamed or deleted; restore it, or run **Media Storage** and choose internal to fall back).
+Start-up can also stop before any check runs, with an error in the service log naming the cause: a queued media move that failed (`Moving media from … failed: …`; fix it and rerun **Media Storage**), or an external media folder that cannot be reached (the service uninstalled, or the folder renamed or deleted; restore it, or run **Media Storage** and choose internal to fall back), or a shared volume that is no longer granted, granted read-only, or offline (Castopod starts again on its own once it is back).
 
 ## Backups and Restore
 
@@ -174,7 +177,7 @@ Mixed strategy: the database is **dumped**, the media and settings are **copied*
 
 - `database` volume — `mariadb-dump` of the `castopod` database (`withMariadbDump`). Its files are not copied. Restore starts MariaDB on an empty data directory and replays the dump. Backups made with SDK 5 restore the `castopod` account for both `localhost` and `%`. The `database-grants` one-shot ensures TCP access for older restored data directories too.
 - `main` volume — copied whole: internal media and `store.json`, so the owner credentials, primary URL, analytics salt, media-storage choice and settings come back as they were.
-- **Media in another service is not in Castopod's backup.** It is backed up by NextExplorer, FileBrowser Quantum or Nextcloud. Restore that service's backup too, with the folder in place, before starting Castopod; otherwise Castopod refuses to start until the folder is back or Media Storage falls back to the internal copy. The internal copy kept after a move is still in Castopod's backup until **Delete Internal Media Copy** removes it.
+- **Media in another service is not in Castopod's backup.** It is backed up by NextExplorer, FileBrowser Quantum or Nextcloud. Restore that service's backup too, with the folder in place, before starting Castopod; otherwise Castopod refuses to start until the folder is back or Media Storage falls back to the internal copy. Media in a shared volume is backed up as that volume's own item; a restored volume is a new copy with a new id and no grants, so grant it to Castopod again and choose it in Media Storage. The internal copy kept after a move is still in Castopod's backup until **Delete Internal Media Copy** removes it.
 
 Nothing is excluded except Castopod's in-container `writable/` (cache, sessions, logs), so sessions end after a restore. A restore onto a server with different addresses raises the **Set Primary URL** task again if the stored URL no longer belongs to the interface.
 
@@ -185,7 +188,7 @@ Nothing is excluded except Castopod's in-container `writable/` (cache, sessions,
 3. Castopod has exactly one base URL. Feeds, media links and fediverse identities all use the primary URL, and changing it later breaks links already given out.
 4. Fediverse federation needs the primary URL to be a public HTTPS domain. On a `.local` or `.onion` primary URL, other servers cannot reach Castopod, and podcast directories cannot fetch a `.local` feed.
 5. Castopod's own HTTPS redirect is always off (`CP_DISABLE_HTTPS=1`); StartOS provides TLS.
-6. Redis caching and S3 media storage are not offered. Media lives on the `main` volume or in a folder of NextExplorer, FileBrowser Quantum or Nextcloud.
+6. Redis caching and S3 media storage are not offered. Media lives on the `main` volume, in a folder of NextExplorer, FileBrowser Quantum or Nextcloud, or in a folder of a shared volume.
 7. Two-factor authentication is upstream's email-code variant only.
 8. Upload size limits are upstream's defaults (512 MB per file).
 9. Media written into Nextcloud's folders bypasses Nextcloud, so it does not appear in Nextcloud's web interface until Nextcloud rescans its files. Deleting or renaming files there from Nextcloud, NextExplorer or FileBrowser breaks the episodes that use them.
@@ -234,6 +237,7 @@ dependencies:
   - nextexplorer # optional; media storage
   - filebrowser # optional; media storage
   - nextcloud # optional; media storage
+shared_volumes: optional, Read/write, for media storage
 interfaces:
   ui: { type: ui, port: 8080 } # path /
   admin: { type: ui, port: 8080 } # path /cp-admin

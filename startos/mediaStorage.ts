@@ -4,8 +4,9 @@ import { sdk } from './sdk'
 
 /**
  * Where Castopod's media folder (/var/www/html/public/media) lives: the package's own
- * `main` volume, or a folder inside NextExplorer, FileBrowser Quantum or
- * Nextcloud. External storage is mounted read-write, so uploads land there.
+ * `main` volume, a folder inside NextExplorer, FileBrowser Quantum or
+ * Nextcloud, or a folder in a StartOS shared volume. External storage is
+ * mounted read-write, so uploads land there.
  */
 
 export const providers = ['nextexplorer', 'filebrowser', 'nextcloud'] as const
@@ -14,8 +15,18 @@ export type Provider = (typeof providers)[number]
 export const storageShape = z.discriminatedUnion('location', [
   z.looseObject({ location: z.literal('internal') }),
   z.looseObject({ location: z.enum(providers), subfolder: z.string() }),
+  // A shared volume granted to Castopod: its stable id, its name when chosen
+  // (for messages; the live name wins when known) and the folder inside it.
+  z.looseObject({
+    location: z.literal('shared'),
+    volumeId: z.string(),
+    volumeName: z.string(),
+    subfolder: z.string(),
+  }),
 ])
 export type MediaStorage = z.infer<typeof storageShape>
+export type SharedStorage = Extract<MediaStorage, { location: 'shared' }>
+export type ProviderStorage = Extract<MediaStorage, { location: Provider }>
 
 export const internalStorage: MediaStorage = { location: 'internal' }
 
@@ -111,6 +122,27 @@ export function mountProvider(
   }
 }
 
+/**
+ * Mount `subpath` of any storage. A shared volume is an essential mount here:
+ * if it is unavailable, building the subcontainer fails.
+ */
+export function mountStorage(
+  mounts: ReturnType<typeof sdk.Mounts.of>,
+  storage: Exclude<MediaStorage, { location: 'internal' }>,
+  subpath: string | null,
+  mountpoint: string,
+  readonly: boolean,
+) {
+  return storage.location === 'shared'
+    ? mounts.mountSharedVolume({
+        id: storage.volumeId,
+        subpath,
+        mountpoint,
+        readonly,
+      })
+    : mountProvider(mounts, storage.location, subpath, mountpoint, readonly)
+}
+
 /** The media folder mount for the Castopod daemon. */
 export function mediaMounts(storage: MediaStorage) {
   const mounts = sdk.Mounts.of()
@@ -121,19 +153,80 @@ export function mediaMounts(storage: MediaStorage) {
         mountpoint: mediaPath,
         readonly: false,
       })
-    : mountProvider(
-        mounts,
-        storage.location,
-        storage.subfolder,
-        mediaPath,
-        false,
-      )
+    : mountStorage(mounts, storage, storage.subfolder, mediaPath, false)
 }
+
+export const sharedTitle = (volume: string) =>
+  i18n('Shared volume ${volume}', { volume })
+
+/** The storage's name without its folder: a service, or a shared volume. */
+export const storageTitle = (
+  storage: Exclude<MediaStorage, { location: 'internal' }>,
+) =>
+  storage.location === 'shared'
+    ? sharedTitle(storage.volumeName)
+    : providerTitles[storage.location]
 
 export const describeStorage = (storage: MediaStorage) =>
   storage.location === 'internal'
     ? i18n('Internal storage')
-    : `${providerTitles[storage.location]}: ${storage.subfolder}`
+    : `${storageTitle(storage)}: ${storage.subfolder}`
+
+/**
+ * The grant of a shared volume, if Castopod can write media to it right now;
+ * otherwise a translated message saying what the user has to do. `reactive`
+ * subscribes the caller (main) to grant changes, so a revoked, reconnected or
+ * renamed volume restarts it.
+ */
+export async function sharedGrant(
+  effects: T.Effects,
+  storage: SharedStorage,
+  reactive = false,
+): Promise<{ grant: T.GrantedSharedVolume } | { problem: string }> {
+  const reader = sdk.getSharedVolumes(effects)
+  const grants = reactive ? await reader.const() : await reader.once()
+  const grant = grants.find((g) => g.id === storage.volumeId)
+  const volume = grant?.name ?? storage.volumeName
+  if (!grant) {
+    return {
+      problem: i18n(
+        "The shared volume ${volume} is no longer granted to Castopod. Grant it again on Castopod's Shared Volumes page in StartOS, or run Media Storage to switch back to internal storage.",
+        { volume },
+      ),
+    }
+  }
+  if (grant.readonly) {
+    return {
+      problem: i18n(
+        "Castopod has read-only access to the shared volume ${volume}, but it writes its media there. Grant it Read/write access on Castopod's Shared Volumes page in StartOS.",
+        { volume },
+      ),
+    }
+  }
+  if (grant.availability === 'unavailable') {
+    return { problem: sharedOffline(volume) }
+  }
+  return { grant }
+}
+
+export const sharedOffline = (volume: string) =>
+  i18n(
+    'The shared volume ${volume} is offline. Reconnect its drive or network share; Castopod starts again once it is back.',
+    { volume },
+  )
+
+/**
+ * Whether files written to this storage should be created as root and then
+ * handed to www-data. Internal storage and shared volumes on the data drive or
+ * an attached drive start root-owned; provider storage is idmapped and a
+ * network share fixes owners itself, so writes there are made as www-data.
+ */
+export const writesAsRoot = (
+  storage: MediaStorage,
+  kind?: T.GrantedSharedVolume['kind'],
+) =>
+  storage.location === 'internal' ||
+  (storage.location === 'shared' && kind !== 'network')
 
 /**
  * Lists a provider folder through a read-only mount. A read-only mount of a
@@ -165,10 +258,70 @@ export async function listProviderFolder(
   }
 }
 
+/**
+ * Lists a folder in a shared volume through a read-only mount of the volume
+ * root. `null` means the folder is missing or the volume cannot be mounted.
+ */
+export async function listSharedFolder(
+  effects: T.Effects,
+  volumeId: string,
+  subpath: string | null,
+): Promise<string[] | null> {
+  try {
+    return await sdk.SubContainer.withTemp(
+      effects,
+      { imageId: 'castopod' },
+      sdk.Mounts.of(),
+      'check-media-storage',
+      async (sub) => {
+        const mounted = await sub.tryMountSharedVolume({
+          id: volumeId,
+          mountpoint: '/check',
+          subpath: null,
+          readonly: true,
+        })
+        if (mounted.kind === 'unavailable') return null
+        const dir = subpath ? `/check/${subpath}` : '/check'
+        const res = await sub.exec(
+          ['sh', '-c', '[ -d "$1" ] && ls -A "$1"', 'sh', dir],
+          { user: 'root' },
+        )
+        if (res.exitCode !== 0) return null
+        return String(res.stdout)
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+      },
+    )
+  } catch (e) {
+    console.warn(e)
+    return null
+  }
+}
+
+/** Lists a folder of external storage; `null` if it is not there. */
+export const listStorageFolder = (
+  effects: T.Effects,
+  storage: Exclude<MediaStorage, { location: 'internal' }>,
+  subpath: string | null,
+) =>
+  storage.location === 'shared'
+    ? listSharedFolder(effects, storage.volumeId, subpath)
+    : listProviderFolder(effects, storage.location, subpath)
+
+/** Both external, in the same service or the same shared volume. */
+export const sameContainer = (a: MediaStorage, b: MediaStorage) =>
+  a.location !== 'internal' &&
+  a.location === b.location &&
+  (a.location !== 'shared' ||
+    (b.location === 'shared' && a.volumeId === b.volumeId))
+
 export const sameStorage = (a: MediaStorage, b: MediaStorage) =>
   a.location === b.location &&
   (a.location === 'internal' ||
-    (b.location !== 'internal' && a.subfolder === b.subfolder))
+    (b.location !== 'internal' &&
+      sameContainer(a, b) &&
+      a.subfolder === b.subfolder))
 
 export const incompleteMarker = '.castopod-copy-incomplete'
 
@@ -197,8 +350,15 @@ sync
 echo "Copied $files media files"
 `
 
-/** Runs a queued move: copies the media, then makes the destination active. */
-export async function copyMedia(effects: T.Effects, move: MediaMove) {
+/**
+ * Runs a queued move: copies the media, then makes the destination active.
+ * `toKind` is the kind of the destination's shared volume, if it is one.
+ */
+export async function copyMedia(
+  effects: T.Effects,
+  move: MediaMove,
+  toKind?: T.GrantedSharedVolume['kind'],
+) {
   const { from, to } = move
 
   let mounts =
@@ -211,13 +371,7 @@ export async function copyMedia(effects: T.Effects, move: MediaMove) {
           // created (empty) instead of failing the mount
           readonly: false,
         })
-      : mountProvider(
-          sdk.Mounts.of(),
-          from.location,
-          from.subfolder,
-          '/src',
-          true,
-        )
+      : mountStorage(sdk.Mounts.of(), from, from.subfolder, '/src', true)
 
   mounts =
     to.location === 'internal'
@@ -227,13 +381,7 @@ export async function copyMedia(effects: T.Effects, move: MediaMove) {
           mountpoint: '/dst-parent',
           readonly: false,
         })
-      : mountProvider(
-          mounts,
-          to.location,
-          parentOf(to.subfolder),
-          '/dst-parent',
-          false,
-        )
+      : mountStorage(mounts, to, parentOf(to.subfolder), '/dst-parent', false)
 
   const env = {
     DST_NAME:
@@ -250,9 +398,10 @@ export async function copyMedia(effects: T.Effects, move: MediaMove) {
     'media-copy',
     async (sub) => {
       const res = await sub.exec(['sh', '-c', copyScript], {
-        // Internal storage is root-owned until chowned; external storage is
-        // idmapped, where only www-data can create files.
-        user: to.location === 'internal' ? 'root' : 'www-data',
+        // Internal storage and local shared volumes are root-owned until
+        // chowned; provider storage is idmapped, where only www-data can
+        // create files, and a network share refuses chown.
+        user: writesAsRoot(to, toKind) ? 'root' : 'www-data',
         env,
       })
       const out = String(res.stdout).trim()

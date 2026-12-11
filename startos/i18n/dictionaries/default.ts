@@ -50,8 +50,8 @@ const dict = {
   'A new or empty folder inside a Nextcloud account: data/<account>/files/<folder>, such as data/admin/files/Castopod for the account named admin.': 46,
   "Must be inside a Nextcloud account's files, such as data/admin/files/Castopod": 47,
   'Media Storage': 48,
-  'Choose where Castopod keeps its media: its own storage, or a folder in NextExplorer, FileBrowser Quantum or Nextcloud. Existing media is copied to the new location when Castopod next starts.': 49,
-  'Back up first. The new location needs room for a full copy of your media, and Castopod is unavailable while it copies. The old copy is kept. Media kept in another service is backed up by that service, not by Castopod.': 50,
+  'Choose where Castopod keeps its media: its own storage, a folder in NextExplorer, FileBrowser Quantum or Nextcloud, or a folder in a shared volume. Existing media is copied to the new location when Castopod next starts.': 49,
+  'Back up first. The new location needs room for a full copy of your media, and Castopod is unavailable while it copies. The old copy is kept. Media kept in another service is backed up by that service, and media in a shared volume is backed up with that volume, not by Castopod.': 50,
   'Castopod already keeps its media in ${location}.': 51,
   'The pending move was cancelled. Media stays in ${location}.': 52,
   'The current media folder in ${location} cannot be reached, so its media cannot be copied. Restore it, or choose internal storage to fall back to the copy kept there.': 53,
@@ -137,6 +137,20 @@ const dict = {
   Settings: 133,
   Media: 134,
   'Podcasting 2.0': 135,
+  // shared volumes (mediaStorage.ts, actions/mediaStorage.ts, main.ts)
+  'Shared volume': 136,
+  Volume: 137,
+  'A shared volume granted to Castopod with Read/write access: a folder on the server, an attached drive or a network share.': 138,
+  '${volume} (read-only)': 139,
+  "No shared volume is granted to Castopod with Read/write access. Grant one on Castopod's Shared Volumes page in StartOS, then run this action again.": 140,
+  'A new or empty folder inside the shared volume, such as Castopod. Its parent folder must already exist.': 141,
+  'The folder "${parent}" was not found in the shared volume ${volume}.': 142,
+  'The folder "${subfolder}" in the shared volume ${volume} is not empty. Choose a new or empty folder.': 143,
+  'Castopod stores its media in the shared volume ${volume}, but the folder "${subfolder}" cannot be reached. Restore the folder, or run Media Storage to switch back to internal storage.': 144,
+  'Shared volume ${volume}': 145,
+  "The shared volume ${volume} is no longer granted to Castopod. Grant it again on Castopod's Shared Volumes page in StartOS, or run Media Storage to switch back to internal storage.": 146,
+  "Castopod has read-only access to the shared volume ${volume}, but it writes its media there. Grant it Read/write access on Castopod's Shared Volumes page in StartOS.": 147,
+  'The shared volume ${volume} is offline. Reconnect its drive or network share; Castopod starts again once it is back.': 148,
 } as const
 
 /**

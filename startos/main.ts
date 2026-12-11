@@ -5,9 +5,12 @@ import {
   copyMedia,
   describeStorage,
   listProviderFolder,
+  listSharedFolder,
   mediaMounts,
   mediaPath,
   providerTitles,
+  sharedGrant,
+  writesAsRoot,
 } from './mediaStorage'
 import { podcastIndexHealth, podcastIndexTrigger } from './podcastIndex'
 import { primaryUrl } from './primaryUrl'
@@ -135,7 +138,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
             `Moving media from ${describeStorage(move.from)} to ${describeStorage(move.to)}`,
           )
           try {
-            await copyMedia(effects, move)
+            let toKind: T.GrantedSharedVolume['kind'] | undefined
+            if (move.to.location === 'shared') {
+              const found = await sharedGrant(effects, move.to)
+              if ('problem' in found) throw new Error(found.problem)
+              toKind = found.grant.kind
+            }
+            await copyMedia(effects, move, toKind)
             await storeJson.merge(effects, {
               mediaStorage: move.to,
               mediaMove: null,
@@ -155,7 +164,26 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // Never let a missing external folder be mounted read-write: StartOS would
   // recreate it empty and root-owned, and Castopod would serve no media.
   const storage = store.mediaStorage
-  if (
+  let sharedKind: T.GrantedSharedVolume['kind'] | undefined
+  if (storage.location === 'shared') {
+    // Read reactively: a revoked, reconnected or renamed volume restarts
+    // main, so Castopod stops with a message while the volume is gone and
+    // starts again on its own once it is back.
+    const found = await sharedGrant(effects, storage, true)
+    if ('problem' in found) throw new Error(found.problem)
+    sharedKind = found.grant.kind
+    if (
+      (await listSharedFolder(effects, storage.volumeId, storage.subfolder)) ===
+      null
+    ) {
+      throw new Error(
+        i18n(
+          'Castopod stores its media in the shared volume ${volume}, but the folder "${subfolder}" cannot be reached. Restore the folder, or run Media Storage to switch back to internal storage.',
+          { volume: found.grant.name, subfolder: storage.subfolder },
+        ),
+      )
+    }
+  } else if (
     storage.location !== 'internal' &&
     (await listProviderFolder(effects, storage.location, storage.subfolder)) ===
       null
@@ -277,7 +305,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
       subcontainer: castopod,
       exec: {
         command: ['sh', '-c', mediaScript],
-        user: storage.location === 'internal' ? 'root' : 'www-data',
+        user: writesAsRoot(storage, sharedKind) ? 'root' : 'www-data',
       },
       requires: [],
     })
