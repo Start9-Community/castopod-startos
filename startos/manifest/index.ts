@@ -11,6 +11,8 @@ export const manifest = setupManifest({
   donationUrl: 'https://opencollective.com/castopod',
   description: { short, long },
   volumes: ['main', 'database'],
+  // Lets the user grant Castopod a shared volume for its media.
+  sharedVolumes: true,
   images: {
     castopod: {
       source: { dockerTag: 'castopod/castopod:1.15.7' },
