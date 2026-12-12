@@ -157,9 +157,12 @@ function mediaMounts(storage: MediaStorage) {
     : mountStorage(mounts, storage, storage.subfolder, mediaPath, false)
 }
 
+export const sharedVolumeTitle = (volume: string) =>
+  i18n('Shared volume ${volume}', { volume })
+
 const storageTitle = (storage: ExternalStorage) =>
   storage.location === 'shared'
-    ? i18n('Shared volume ${volume}', { volume: storage.volumeName })
+    ? sharedVolumeTitle(storage.volumeName)
     : providerTitles[storage.location]
 
 export const describeStorage = (storage: MediaStorage) =>

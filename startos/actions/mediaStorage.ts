@@ -19,6 +19,7 @@ import {
   requireWritableGrant,
   sameStorage,
   sharedOffline,
+  sharedVolumeTitle,
 } from '../mediaStorage'
 import { sdk } from '../sdk'
 
@@ -61,11 +62,9 @@ export const sharedVolumeSelect = Value.dynamicSelect(async ({ effects }) => {
       'A shared volume granted to Castopod with Read/write access: a folder on the server, an attached drive or a network share.',
     ),
     default: null,
+    // StartOS resolves selections by label; labels must stay unique.
     values: Object.fromEntries(
-      grants.map((g) => [
-        g.id,
-        g.readonly ? i18n('${volume} (read-only)', { volume: g.name }) : g.name,
-      ]),
+      grants.map(({ id, name }) => [id, sharedVolumeTitle(name)]),
     ),
     disabled:
       readOnly.length < grants.length

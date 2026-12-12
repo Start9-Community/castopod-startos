@@ -141,7 +141,6 @@ const dict = {
   'Shared volume': 136,
   Volume: 137,
   'A shared volume granted to Castopod with Read/write access: a folder on the server, an attached drive or a network share.': 138,
-  '${volume} (read-only)': 139,
   "No shared volume is granted to Castopod with Read/write access. Grant one on Castopod's Shared Volumes page in StartOS, then run this action again.": 140,
   'A new or empty folder inside the shared volume, such as Castopod. Its parent folder must already exist.': 141,
   'The folder "${parent}" was not found in the shared volume ${volume}.': 142,
