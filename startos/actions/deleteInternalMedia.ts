@@ -15,10 +15,10 @@ export const deleteInternalMedia = sdk.Action.withoutInput(
     return {
       name: i18n('Delete Internal Media Copy'),
       description: i18n(
-        "Delete the copy of Castopod's media kept in its internal storage after media was moved to another service. Frees space and shrinks Castopod's backups.",
+        "Delete the copy of Castopod's media kept in its internal storage after media was moved to another service or a shared volume. Frees space and shrinks Castopod's backups.",
       ),
       warning: i18n(
-        'The internal copy is your fallback if the other service or its folder is lost. Make sure that service is backed up first. This cannot be undone.',
+        'The internal copy is your fallback if the current media folder is lost. Back up the service or shared volume that holds your media first. This cannot be undone.',
       ),
       allowedStatuses: 'any',
       group: i18n('Media'),
