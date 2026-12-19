@@ -15,7 +15,7 @@ export const manifest = setupManifest({
   sharedVolumes: true,
   images: {
     castopod: {
-      source: { dockerTag: 'castopod/castopod:1.15.7' },
+      source: { dockerTag: 'castopod/castopod:1.15.8' },
       arch: ['x86_64', 'aarch64'],
     },
     mariadb: {
