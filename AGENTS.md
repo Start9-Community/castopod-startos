@@ -6,7 +6,7 @@ Develop it inside a StartOS packaging workspace created by `start-cli s9pk init-
 which provides the packaging guide and agent context one level up. If you're reading this in a
 bare clone with no workspace, the full guide is at <https://docs.start9.com/packaging>.
 
-## Traps in this package
+## This repo
 
 - The `spark` commands the package runs (`install:create-superadmin`, `shield:user password`,
   `shield:user changeemail`) are interactive. The scripts pipe answers into them, and the
