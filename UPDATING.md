@@ -6,7 +6,7 @@ This package pins two published images in `startos/manifest/index.ts`.
 
 ### Castopod (`images.castopod.source.dockerTag`)
 
-Castopod releases are tagged `vX.Y.Z` at https://code.castopod.org/adaures/castopod/-/releases, and the official image is published as `castopod/castopod:X.Y.Z` on Docker Hub:
+Castopod releases are tagged `vX.Y.Z` at https://codeberg.org/adaures/castopod/releases, and the official image is published as `castopod/castopod:X.Y.Z` on Docker Hub:
 
 ```bash
 curl -s "https://hub.docker.com/v2/repositories/castopod/castopod/tags?page_size=25" \
