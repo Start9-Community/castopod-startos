@@ -6,7 +6,7 @@ export const manifest = setupManifest({
   title: 'Castopod',
   license: 'AGPL-3.0',
   packageRepo: 'https://github.com/Start9-Community/castopod-startos',
-  upstreamRepo: 'https://code.castopod.org/adaures/castopod',
+  upstreamRepo: 'https://codeberg.org/adaures/castopod',
   marketingUrl: 'https://castopod.org/',
   donationUrl: 'https://opencollective.com/castopod',
   description: { short, long },

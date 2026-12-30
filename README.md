@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Castopod](https://code.castopod.org/adaures/castopod) is a podcast hosting platform with built-in ActivityPub federation. This package runs it with a private MariaDB, creates the owner account itself, replaces upstream's install wizard and environment-variable setup with StartOS actions, and can keep Castopod's media in a folder of NextExplorer, FileBrowser Quantum, Nextcloud or a StartOS shared volume.
+[Castopod](https://codeberg.org/adaures/castopod) is a podcast hosting platform with built-in ActivityPub federation. This package runs it with a private MariaDB, creates the owner account itself, replaces upstream's install wizard and environment-variable setup with StartOS actions, and can keep Castopod's media in a folder of NextExplorer, FileBrowser Quantum, Nextcloud or a StartOS shared volume.
 
 ---
 
